@@ -35,6 +35,7 @@ import {
   ajustarEscritorio,
   ladoEntra,
   libreEscritorio,
+  matValido,
   type FurnitureKind,
   type FurnitureState,
 } from "@/lib/furniture3d";
@@ -274,8 +275,8 @@ const fmt = (cm: number) =>
 
 /** "Melamina gris grafito" → { n: "Gris grafito", sub: "Melamina" } */
 function nombreMat(name: string) {
-  const sub = name.startsWith("MDF") ? "MDF laqueado" : "Melamina";
-  const n = name.replace(/^MDF laqueado /, "").replace(/^Melamina /, "");
+  const sub = name.startsWith("MDF") ? "MDF" : "Melamina";
+  const n = name.replace(/^MDF /, "").replace(/^Melamina /, "");
   return { n: n[0].toUpperCase() + n.slice(1), sub };
 }
 
@@ -289,7 +290,12 @@ function medOk(k: FurnitureKind, med: [string, string, string]) {
 }
 
 function estado(st: FurnitureState) {
-  return ajustarEscritorio(st);
+  return ajustarEscritorio({
+    ...st,
+    m: matValido(st.m) ?? ST0.m,
+    mt: matValido(st.mt),
+    mf: matValido(st.mf),
+  });
 }
 
 /** Pantalla completa en el celu y en tablets chicas. */
