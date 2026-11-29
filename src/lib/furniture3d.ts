@@ -100,7 +100,7 @@ export interface MaterialDef {
   css: string;
 }
 
-/** Placas de melamina de 18 mm o MDF pintado/laqueado. */
+/** Placas de melamina de 18 mm o MDF (Design.gr no trabaja laqueado). */
 export const MATERIALS: Record<string, MaterialDef> = {
   "Melamina blanca": { grp: "Melamina", css: "#efece6" },
   "Melamina gris grafito": { grp: "Melamina", css: "#4a4a48" },
@@ -114,9 +114,22 @@ export const MATERIALS: Record<string, MaterialDef> = {
   },
   "Melamina gris claro": { grp: "Melamina", css: "#b9b6b0" },
   "Melamina negra": { grp: "Melamina", css: "#262626" },
-  "MDF laqueado blanco": { grp: "MDF", css: "#f7f6f2" },
-  "MDF laqueado negro mate": { grp: "MDF", css: "#1f1f1f" },
+  "MDF blanco": { grp: "MDF", css: "#f7f6f2" },
+  "MDF negro": { grp: "MDF", css: "#1f1f1f" },
 };
+
+/** Nombres viejos (diseños guardados antes de sacar el laqueado). */
+const MAT_VIEJOS: Record<string, string> = {
+  "MDF laqueado blanco": "MDF blanco",
+  "MDF laqueado negro mate": "MDF negro",
+};
+
+/** Devuelve un material que existe (traduce nombres viejos; si no, melamina blanca). */
+export function matValido(name: string | undefined): string | undefined {
+  if (!name) return name;
+  const n = MAT_VIEJOS[name] ?? name;
+  return n in MATERIALS ? n : "Melamina blanca";
+}
 
 /** Espesor de placa (melamina 18 mm). */
 export const ESPESOR_MM = 18;
@@ -332,8 +345,8 @@ export class FurnitureScene {
       "Melamina nogal": std({ map: woodTex("#78502f", "#3a2414", 23), roughness: 0.6 }),
       "Melamina gris claro": std({ color: "#bab7b1", roughness: 0.6 }),
       "Melamina negra": std({ color: "#272727", roughness: 0.55 }),
-      "MDF laqueado blanco": std({ color: "#f8f7f3", roughness: 0.28 }),
-      "MDF laqueado negro mate": std({ color: "#232323", roughness: 0.45 }),
+      "MDF blanco": std({ color: "#f8f7f3", roughness: 0.6 }),
+      "MDF negro": std({ color: "#232323", roughness: 0.6 }),
     };
     this.M = {
       INT: std({ color: "#ece7df", roughness: 0.7 }),
@@ -563,7 +576,7 @@ export class FurnitureScene {
     const T = ESPESOR_MM / 1000,
       M = this.M,
       st = this.st,
-      mt = (st.mt && this.mats[st.mt]) || m,
+      mt = (st.mt && this.mats[matValido(st.mt) as string]) || m,
       legH = H - T,
       mw = MODULO_CM / 100,
       izq = st.izq ?? "cajonera",
@@ -914,8 +927,8 @@ export class FurnitureScene {
   build() {
     this.clear();
     const s = this.st,
-      m = this.mats[s.m];
-    this.FM = (s.mf && this.mats[s.mf]) || m;
+      m = this.mats[matValido(s.m) as string];
+    this.FM = (s.mf && this.mats[matValido(s.mf) as string]) || m;
     const args: [number, number, number, number, THREE.Material, number] = [
       s.W / 100,
       s.H / 100,
