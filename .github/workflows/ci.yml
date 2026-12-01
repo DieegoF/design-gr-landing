@@ -1,0 +1,19 @@
+# CI de Design GR: usa el CI compartido de diegodev (DieegoF/diegodev-ci).
+# Corre en cada PR y en cada push a master: instalar → lint → typecheck → tests → build.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: DieegoF/diegodev-ci/.github/workflows/node-web.yml@v1
+    with:
+      node-version: "22"
+      require: "lint typecheck test build"
