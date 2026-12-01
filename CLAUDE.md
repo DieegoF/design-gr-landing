@@ -10,7 +10,7 @@
 
 ## Flujo de trabajo
 - Cada cambio en una rama + PR. Vercel arma una vista previa por PR; Diego la prueba en el celular y hace el merge.
-- `main` = producción.
+- `master` = producción (la rama `main` es vieja, no se usa).
 - Antes de cerrar una tarea: `npm run check` sin errores (lint + typecheck + tests + build).
 
 ## CI (GitHub Actions)
