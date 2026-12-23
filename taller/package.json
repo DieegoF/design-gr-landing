@@ -1,0 +1,17 @@
+{
+  "name": "cuaderno-taller",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node servidor.mjs",
+    "dev": "node --env-file=.env.local --watch servidor.mjs"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9"
+  }
+}
