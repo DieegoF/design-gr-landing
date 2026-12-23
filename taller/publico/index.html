@@ -21,7 +21,7 @@ button{cursor:pointer;font-weight:500}button:disabled{opacity:.4;cursor:default}
 header{background:#fff;border-bottom:1px solid var(--line);color:var(--ink);padding:14px max(16px,3vw) 0}
 header .row{justify-content:space-between}header h1{font-size:28px;font-family:"Playfair Display",Georgia,serif;font-weight:600}
 #job{flex:1 1 60px;overflow:hidden;white-space:nowrap;font-weight:600;font-size:18px}
-header button{background:transparent;border-color:var(--line)}#job{margin-right:auto;margin-left:12px}#undo{font-size:22px;line-height:1;padding:0;width:46px;flex:none}#pdf{background:#D2AE62;color:#1E1A16;border-color:#D2AE62;flex:none}
+header button{background:transparent;border-color:var(--line)}#job{margin-right:auto;margin-left:12px}#usuarios{flex:none;white-space:nowrap}#undo{font-size:22px;line-height:1;padding:0;width:46px;flex:none}#pdf{background:#D2AE62;color:#1E1A16;border-color:#D2AE62;flex:none}
 nav{display:flex;margin-top:10px;overflow-x:auto}
 nav button{border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--soft);flex:1 0 auto;max-width:170px;padding:10px}
 nav [aria-selected=true]{color:var(--ink);border-color:var(--gold);font-weight:600}
@@ -42,7 +42,7 @@ summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}.sv{overfl
 #pz{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#pz button{min-height:44px;padding:4px 12px;font-size:15px;text-align:left}#pz b{display:block;font-size:17px}#pz [aria-pressed=true]{background:var(--mark);color:var(--on)}
 #bar{height:14px;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:4px 0 14px}#bar i{display:block;height:100%;background:var(--mark);transition:width .3s}#tb tr[data-i]{cursor:pointer}#tb tr.ok td:first-child{text-decoration:line-through;color:var(--soft)}.dr.on{background:var(--mark);color:var(--on);border-radius:10px;box-shadow:0 0 0 6px var(--mark)}.dr.on label{color:var(--on)}.dr{border-radius:10px}
 </style>
-<header><div class="row"><h1>Design.gr</h1><span id="job"></span><button id="undo" aria-label="Deshacer" title="Deshacer">↶</button><button id="pdf" class="main">PDF</button></div>
+<header><div class="row"><h1>Design.gr</h1><span id="job"></span><button id="usuarios">Mi cuenta</button><button id="undo" aria-label="Deshacer" title="Deshacer">↶</button><button id="pdf" class="main">PDF</button></div>
 <nav role="tablist"><button role="tab" data-t="trabajos">Trabajos</button><button role="tab" data-t="planta">Planta</button><button role="tab" data-t="mueble">Mueble</button><button role="tab" data-t="cortes">Cortes</button><button role="tab" data-t="croquis">Croquis</button></nav></header>
 <main>
 <style>#lt{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
@@ -51,7 +51,7 @@ summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}.sv{overfl
 .job .tx{display:block;padding:12px 14px 4px}.job b{display:block;font-size:19px;line-height:1.2}.job .soft{display:block;font-weight:400}.est{display:inline-block;font-size:14px;font-weight:600;border-radius:6px;padding:2px 8px;margin-top:8px;background:var(--wood)}.est.e1{background:var(--gold)}.est.e2{background:var(--ink);color:var(--bg)}
 .job .row{padding:8px 14px 14px}.job .row button{font-size:15px;padding:6px 12px}.job .mal{color:var(--red);border-color:var(--red)}
 .boton{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:17px;font-weight:500;cursor:pointer}.boton input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0}.boton:focus-within{outline:3px solid var(--pen);outline-offset:2px}#fil{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:10px;margin:14px 0 18px;max-width:640px}#fil input{width:100%}</style>
-<section id="trabajos" hidden><div class="head"><h2>Trabajos</h2><p class="soft" id="nube" role="status">Conectando…</p></div><div class="row"><button class="main" id="nuevo">+ Trabajo nuevo</button><button id="copia">Descargar copia</button><label class="boton">Cargar copia<input type="file" id="subir" accept="application/json,.json"></label><button id="usuarios">Usuarios</button><button id="salir">Salir</button></div>
+<section id="trabajos" hidden><div class="head"><h2>Trabajos</h2><p class="soft" id="nube" role="status">Conectando…</p></div><div class="row"><button class="main" id="nuevo">+ Trabajo nuevo</button><button id="copia">Descargar copia</button><label class="boton">Cargar copia<input type="file" id="subir" accept="application/json,.json"></label><button id="salir">Cerrar sesión</button></div>
 <div id="fil"><input id="bus" type="search" placeholder="Buscar por nombre o cliente" aria-label="Buscar trabajo"><select id="fes" aria-label="Filtrar por estado"><option value="">Todos</option><option>Boceto</option><option>Para cortar</option><option>Terminado</option></select></div><div id="lt"></div></section>
 <section id="planta"><div class="head"><h2>La planta</h2><p class="soft">Arrastrá para mover, estirá del círculo para agrandar. Los módulos de una misma fila mantienen el frente parejo. De frente, arrastrá el elegido para cambiar el orden.</p></div>
 <div class="agr" id="add" aria-label="Agregar módulo"></div><div class="two"><div class="sv"><svg id="pl" role="img" aria-label="Planta con los módulos"></svg></div><div class="panel">
@@ -357,7 +357,7 @@ $('pdf').onclick=$('pdf2').onclick=async()=>{if(!S.mods.length&&!S.man.length&&!
   const n=S.nom.normalize('NFD').replace(/[^\w -]/g,'').trim().replace(/\s+/g,'-')||'trabajo';
  try{puente.bajar(n+'.pdf',b);dice('PDF descargado.')}catch(e){dice('No se descargó el PDF.')}};
 function dibu(){empareja();ult=null;if($('p-d')&&mod()&&document.activeElement!==$('p-d'))$('p-d').value=mod().d;planta();frente();cortes()}
-function ir(t){vista=t;if(t!=='trabajos')S.tab=t;$('job').style.visibility=$('undo').style.visibility=$('pdf').style.visibility=t==='trabajos'?'hidden':'';arregla();if(t==='mueble'&&!mod()?.al){const a=S.mods.find(m=>m.al);if(a)S.sel=a.id}document.querySelectorAll('[data-t]').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===t);$(b.dataset.t).hidden=b.dataset.t!==t});todo()}
+function ir(t){vista=t;if(t!=='trabajos')S.tab=t;$('job').style.visibility=t==='trabajos'?'hidden':'';$('undo').hidden=$('pdf').hidden=t==='trabajos';$('usuarios').hidden=t!=='trabajos';arregla();if(t==='mueble'&&!mod()?.al){const a=S.mods.find(m=>m.al);if(a)S.sel=a.id}document.querySelectorAll('[data-t]').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===t);$(b.dataset.t).hidden=b.dataset.t!==t});todo()}
 const avance=j=>{const a=S;S=j;const G=todas();S=a;let t=0,l=0;G.forEach(g=>g.a.forEach(p=>{t+=p.c;if(j.ok[kid(g,p)]?.y)l+=p.c}));return [l,t]};
 function mini(j){const M=j.mods;if(!M.length&&!j.tr.length)return '<svg viewBox="0 0 300 150"><text x="150" y="80" text-anchor="middle" font-size="15">Sin dibujo todavía</text></svg>';
  if(!M.length)return `<svg viewBox="0 0 1000 700"><g fill="none" stroke="var(--ink)" stroke-width="7">${j.tr.map(t=>`<polyline points="${t.join(' ')}"/>`).join('')}</g></svg>`;
@@ -391,7 +391,7 @@ async function conecta(){const L0='Guardado solo en este navegador.';const lim=s
 $('copia').onclick=()=>{location.href='/admin/api/copia'};
 $('subir').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{dice(await puente.cargarCopia(await f.text()))}catch(x){dice(x.message)}};
 $('usuarios').onclick=()=>{save();location.href='/admin/usuarios'};
-let sal=false;$('salir').onclick=async()=>{save();if(D.j.some(j=>j.mod&&j.mod!==j.sy)&&!sal){sal=true;setTimeout(()=>sal=false,6000);return dice('Hay cambios que todavía no se guardaron en la nube. Tocá Salir otra vez para salir igual.')}
+let sal=false;$('salir').onclick=async()=>{save();if(D.j.some(j=>j.mod&&j.mod!==j.sy)&&!sal){sal=true;setTimeout(()=>sal=false,6000);return dice('Hay cambios que todavía no se guardaron en la nube. Tocá otra vez para salir igual.')}
  try{await puente.salir()}catch(x){return dice('No se pudo cerrar la sesión. Revisá la conexión.')}try{localStorage.removeItem(KEY)}catch(x){}location.href='/admin/entrar'};
 start();
 }</script></body></html>

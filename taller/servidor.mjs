@@ -65,6 +65,7 @@ const u = {
   crearPrimero: db.prepare(`INSERT INTO usuarios (usuario, clave, admin, creado)
     SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM usuarios)`),
   clave: db.prepare("UPDATE usuarios SET clave = ? WHERE id = ?"),
+  cuenta: db.prepare("UPDATE usuarios SET usuario = ?, clave = ? WHERE id = ?"),
   borrar: db.prepare("DELETE FROM usuarios WHERE id = ?"),
 };
 const sinUsuarios = () => u.hay.get().n === 0;
@@ -138,12 +139,13 @@ async function claveCorrecta(clave, guardada) {
 // Si el usuario no existe se compara igual contra esta, para no delatarlo por el tiempo de respuesta.
 const CLAVE_FALSA = await cifrar(randomBytes(16).toString("hex"));
 
-function datosUsuario(d) {
-  const usuario = String(d?.usuario ?? "").trim();
+function nombreValido(nombre) {
+  const usuario = String(nombre ?? "").trim();
   if (!/^[\p{L}\p{N}._@-]{3,60}$/u.test(usuario))
     throw new ErrorHttp(400, "El usuario tiene que tener 3 letras o más, sin espacios.");
-  return { usuario, clave: claveNueva(d.clave) };
+  return usuario;
 }
+const datosUsuario = (d) => ({ usuario: nombreValido(d?.usuario), clave: claveNueva(d?.clave) });
 function claveNueva(clave) {
   if (typeof clave !== "string" || clave.length < 10 || clave.length > 200)
     throw new ErrorHttp(400, "La clave tiene que tener al menos 10 caracteres.");
@@ -310,15 +312,22 @@ async function atender(req, res) {
 
   if (ruta === "/api/yo" && lee)
     return responder(200, { usuario: quien.usuario, admin: Boolean(quien.admin) });
-  if (ruta === "/api/yo/clave" && req.method === "PUT") {
+  // Cada uno cambia su usuario, su clave o los dos, confirmando con la clave actual.
+  if (ruta === "/api/yo" && req.method === "PUT") {
     if (frenado(`u${quien.id}`))
       throw new ErrorHttp(429, "Demasiados intentos. Esperá 15 minutos.");
     const d = await leerJson(req, 2000);
-    if (!(await claveCorrecta(String(d?.actual ?? "").slice(0, 200), quien.clave))) {
+    const usuario = nombreValido(d?.usuario);
+    const clave = d.clave ? claveNueva(d.clave) : null;
+    if (!(await claveCorrecta(String(d.actual ?? "").slice(0, 200), quien.clave))) {
       fallos.push({ ip: `u${quien.id}`, t: Date.now() });
       throw new ErrorHttp(400, "La clave actual no es correcta.");
     }
-    u.clave.run(await cifrar(claveNueva(d.clave)), quien.id);
+    const hash = clave ? await cifrar(clave) : quien.clave;
+    const mismo = u.porNombre.get(usuario);
+    if (mismo && mismo.id !== quien.id)
+      throw new ErrorHttp(409, "Ya existe un usuario con ese nombre.");
+    u.cuenta.run(usuario, hash, quien.id);
     return responder(204, undefined, abrirSesion(req, u.porId.get(quien.id)));
   }
 
@@ -339,7 +348,8 @@ async function atender(req, res) {
     }
     const [, uid, sub] = /^\/api\/usuarios\/(\d{1,9})(\/clave)?$/.exec(ruta) || [];
     const otro = uid && u.porId.get(Number(uid));
-    if (otro && otro.id === quien.id) throw new ErrorHttp(400, "Tu clave se cambia en «Mi clave».");
+    if (otro && otro.id === quien.id)
+      throw new ErrorHttp(400, "Tus datos se cambian en «Mi usuario y clave».");
     if (otro && sub && req.method === "PUT") {
       const { clave } = (await leerJson(req, 2000)) ?? {};
       u.clave.run(await cifrar(claveNueva(clave)), otro.id);

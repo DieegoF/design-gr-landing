@@ -30,7 +30,8 @@ npm run dev                  # http://localhost:3000/admin/primera-vez#CODIGO
 
 ## Usuarios
 
-- El administrador crea, borra y cambia la clave de los demás en "Usuarios". Todos ven los mismos trabajos.
+- Cada uno cambia su usuario y su clave en "Mi cuenta", confirmando con la clave actual.
+- El administrador crea, borra y cambia la clave de los demás en la misma pantalla. Todos ven los mismos trabajos.
 - Cambiar una clave o borrar un usuario cierra sus sesiones.
 
 ## Copias
