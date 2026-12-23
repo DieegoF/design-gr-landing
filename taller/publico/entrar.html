@@ -9,26 +9,44 @@ form{width:100%;max-width:360px;background:#fff;border:1px solid #D9D0C1;border-
 h1{margin:0;font:600 32px/1.1 "Playfair Display",Georgia,serif}p{margin:0;color:#665C50}
 label{display:grid;gap:5px;font-weight:500}input,button{font:inherit;min-height:48px;border-radius:8px;border:1px solid #D9D0C1;padding:8px 12px;width:100%}
 button{background:#D2AE62;border-color:#D2AE62;color:#1E1A16;font-weight:600;cursor:pointer}
-:focus-visible{outline:3px solid #94702A;outline-offset:2px}#error{color:#B3261E;font-weight:500}#error:empty{display:none}
+:focus-visible{outline:3px solid #94702A;outline-offset:2px}#error{color:#B3261E;font-weight:500}#error:empty,[hidden]{display:none}
 </style></head><body>
-<form id="f"><h1>Design.gr</h1><p>Cuaderno del taller</p>
-<label>Clave<input id="clave" type="password" autocomplete="current-password" required autofocus></label>
-<p id="error" role="alert"></p><button>Entrar</button></form>
+<form id="f"><h1>Design.gr</h1><p id="que">Cuaderno del taller</p>
+<label>Usuario<input id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+<label>Clave<input id="clave" type="password" autocomplete="current-password" required></label>
+<label id="otra" hidden>Repetí la clave<input id="clave2" type="password" autocomplete="new-password"></label>
+<p id="error" role="alert"></p><button id="boton">Entrar</button></form>
 <script>
-document.getElementById("f").onsubmit = async (e) => {
+const $ = (id) => document.getElementById(id);
+const primera = location.pathname.endsWith("/primera-vez");
+const codigo = location.hash.slice(1);
+if (primera) {
+  $("que").textContent = "Creá tu usuario de administrador. Con él vas a poder crear los demás.";
+  $("boton").textContent = "Crear usuario y entrar";
+  $("clave").autocomplete = "new-password";
+  $("otra").hidden = false;
+  $("clave2").required = true;
+  if (!codigo) $("error").textContent = "Abrí esta página con el link de activación completo.";
+}
+$("f").onsubmit = async (e) => {
   e.preventDefault();
-  const error = document.getElementById("error");
-  error.textContent = "";
+  $("error").textContent = "";
+  if (primera && $("clave").value !== $("clave2").value) {
+    $("error").textContent = "Las dos claves no son iguales.";
+    return;
+  }
+  $("boton").disabled = true;
   try {
-    const r = await fetch("/api/entrar", {
+    const r = await fetch(primera ? "/admin/api/primera-vez" : "/admin/api/entrar", {
       method: "POST",
       headers: { "content-type": "application/json", "x-taller": "1" },
-      body: JSON.stringify({ clave: document.getElementById("clave").value }),
+      body: JSON.stringify({ usuario: $("usuario").value, clave: $("clave").value, codigo }),
     });
-    if (r.ok) return location.replace("/");
-    error.textContent = (await r.json()).error;
+    if (r.ok) return location.replace("/admin");
+    $("error").textContent = (await r.json()).error;
   } catch {
-    error.textContent = "No hay conexión. Probá de nuevo.";
+    $("error").textContent = "No hay conexión. Probá de nuevo.";
   }
+  $("boton").disabled = false;
 };
 </script></body></html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Usuarios · Cuaderno del taller</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;padding:24px 16px 48px;background:#F7F4EE;color:#1E1A16;font:17px/1.45 Barlow,system-ui,sans-serif}
+main{max-width:620px;margin:auto;display:grid;gap:18px}h1,h2{margin:0;font-family:"Playfair Display",Georgia,serif;font-weight:600;line-height:1.15}h1{font-size:32px}h2{font-size:23px}p{margin:0;color:#665C50}
+section{background:#fff;border:1px solid #D9D0C1;border-radius:12px;padding:20px;display:grid;gap:14px}form{display:grid;gap:12px}
+label{display:grid;gap:5px;font-weight:500}input,button{font:inherit;min-height:46px;border-radius:8px;border:1px solid #D9D0C1;padding:8px 12px;background:#fff;color:inherit}input{width:100%}
+button{font-weight:500;cursor:pointer}.oro{background:#D2AE62;border-color:#D2AE62;font-weight:600}.mal{color:#B3261E;border-color:#B3261E}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #D9D0C1}li:first-child{border-top:0}li b{flex:1 1 150px;overflow-wrap:anywhere}li small{display:block;color:#665C50;font-weight:400;font-size:15px}
+a{color:#6E5216;font-weight:600;justify-self:start}:focus-visible{outline:3px solid #94702A;outline-offset:2px}#aviso{position:sticky;top:8px;background:#1E1A16;color:#F7F4EE;border-radius:10px;padding:10px 16px;font-weight:600}#aviso:empty{display:none}
+</style></head><body><main>
+<a href="/admin">‹ Volver a los trabajos</a><h1>Usuarios</h1><p id="aviso" role="status"></p>
+<section id="admin" hidden><h2>Quién puede entrar</h2><p>Todos los usuarios ven y editan los mismos trabajos.</p><ul id="lista"></ul>
+<form id="nuevo"><h2>Crear usuario</h2><label>Usuario<input id="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+<label>Clave (10 caracteres o más)<input id="clave" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="10" required></label><button class="oro">Crear usuario</button></form></section>
+<section><h2>Mi clave</h2><p id="yo"></p><form id="mia"><label>Clave actual<input id="actual" type="password" autocomplete="current-password" required></label>
+<label>Clave nueva (10 caracteres o más)<input id="nueva" type="password" autocomplete="new-password" minlength="10" required></label><button>Cambiar mi clave</button></form></section>
+</main><script>
+const $ = (id) => document.getElementById(id);
+const avisar = (t) => ($("aviso").textContent = t);
+async function pedir(ruta, method = "GET", datos) {
+  const r = await fetch("/admin/api" + ruta, {
+    method,
+    headers: { "content-type": "application/json", "x-taller": "1" },
+    body: datos && JSON.stringify(datos),
+  });
+  if (r.status === 401) location.href = "/admin/entrar";
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo completar.");
+  return r.status === 204 ? null : r.json();
+}
+const intentar = (f) => async (e) => {
+  e?.preventDefault?.();
+  try {
+    await f(e);
+  } catch (x) {
+    avisar(x instanceof TypeError ? "No hay conexión. Probá de nuevo." : x.message);
+  }
+};
+function boton(texto, clase, alTocar) {
+  const b = document.createElement("button");
+  b.textContent = texto;
+  b.className = clase;
+  b.onclick = alTocar;
+  return b;
+}
+async function listar() {
+  const filas = (await pedir("/usuarios")).map((x) => {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = x.usuario;
+    const s = document.createElement("small");
+    s.textContent = (x.admin ? "Administrador" : "Taller") + (x.yo ? " · sos vos" : "");
+    b.append(s);
+    li.append(b);
+    if (x.yo) return li;
+    li.append(
+      boton("Cambiar clave", "", () => {
+        const f = document.createElement("form");
+        f.style.cssText = "flex:1 1 100%;grid-template-columns:1fr auto";
+        const i = document.createElement("input");
+        Object.assign(i, { placeholder: "Clave nueva", minLength: 10, required: true, autocomplete: "off" });
+        i.setAttribute("aria-label", "Clave nueva de " + x.usuario);
+        const g = boton("Guardar", "oro", null);
+        f.append(i, g);
+        f.onsubmit = intentar(async () => {
+          await pedir(`/usuarios/${x.id}/clave`, "PUT", { clave: i.value });
+          avisar("Clave cambiada. " + x.usuario + " tiene que volver a entrar.");
+          await listar();
+        });
+        li.querySelector("form")?.remove();
+        li.append(f);
+        i.focus();
+      }),
+    );
+    const borrar = boton("Borrar", "", intentar(async () => {
+      if (borrar.className !== "mal") {
+        borrar.className = "mal";
+        borrar.textContent = "¿Seguro? Borrar";
+        return;
+      }
+      await pedir(`/usuarios/${x.id}`, "DELETE");
+      avisar("Usuario borrado. Los trabajos siguen estando.");
+      await listar();
+    }));
+    li.append(borrar);
+    return li;
+  });
+  $("lista").replaceChildren(...filas);
+}
+$("nuevo").onsubmit = intentar(async () => {
+  const usuario = $("usuario").value.trim();
+  await pedir("/usuarios", "POST", { usuario, clave: $("clave").value });
+  $("nuevo").reset();
+  avisar(`Usuario ${usuario} creado. Pasale el usuario y la clave.`);
+  await listar();
+});
+$("mia").onsubmit = intentar(async () => {
+  await pedir("/yo/clave", "PUT", { actual: $("actual").value, clave: $("nueva").value });
+  $("mia").reset();
+  avisar("Tu clave se cambió.");
+});
+intentar(async () => {
+  const yo = await pedir("/yo");
+  $("yo").textContent = "Entraste como " + yo.usuario + ".";
+  $("admin").hidden = !yo.admin;
+  if (yo.admin) await listar();
+})();
+</script></body></html>

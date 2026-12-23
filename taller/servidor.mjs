@@ -1,19 +1,17 @@
-// Servidor del cuaderno del taller: una clave compartida, los trabajos en SQLite y una copia por día.
-// Sin framework a propósito: es una página y cinco rutas, y así usa poca memoria en Railway.
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+// Servidor del cuaderno del taller: usuarios con clave, los trabajos en SQLite y una copia por día.
+// Sin framework a propósito: son dos páginas y pocas rutas, y así usa poca memoria en Railway.
+// Vive en /admin porque la landing (Vercel) deriva ahí: designgr.diegodev.com.ar/admin
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const {
-  TALLER_CLAVE = "",
-  SESION_SECRETO = "",
-  RAILWAY_ENVIRONMENT,
-  RAILWAY_VOLUME_MOUNT_PATH,
-} = process.env;
+const { CODIGO_INICIAL = "", RAILWAY_ENVIRONMENT, RAILWAY_VOLUME_MOUNT_PATH } = process.env;
+const BASE = "/admin";
 const PUERTO = Number(process.env.PORT || 3000);
 const DATOS = process.env.DATOS_DIR || RAILWAY_VOLUME_MOUNT_PATH || path.join(AQUI, "datos");
 const DIA = 86_400_000;
@@ -24,8 +22,6 @@ const cortar = (m) => {
   console.error(`No se puede iniciar: ${m}`);
   process.exit(1);
 };
-if (TALLER_CLAVE.length < 10) cortar("TALLER_CLAVE tiene que tener al menos 10 caracteres.");
-if (SESION_SECRETO.length < 32) cortar("SESION_SECRETO tiene que tener al menos 32 caracteres.");
 // Sin volumen, Railway borra los archivos en cada deploy: mejor no arrancar que perder los trabajos.
 if (RAILWAY_ENVIRONMENT && !RAILWAY_VOLUME_MOUNT_PATH)
   cortar("falta el volumen para guardar los trabajos.");
@@ -44,6 +40,13 @@ db.exec(`
     v TEXT NOT NULL,
     borrado INTEGER
   );
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    clave TEXT NOT NULL,
+    admin INTEGER NOT NULL DEFAULT 0,
+    creado INTEGER NOT NULL
+  );
 `);
 const q = {
   todos: db.prepare("SELECT id, nom, mod, v FROM trabajos WHERE borrado IS NULL ORDER BY mod DESC"),
@@ -53,6 +56,27 @@ const q = {
   borrar: db.prepare("UPDATE trabajos SET borrado = ? WHERE id = ? AND borrado IS NULL"),
   purgar: db.prepare("DELETE FROM trabajos WHERE borrado < ?"),
 };
+const u = {
+  hay: db.prepare("SELECT COUNT(*) AS n FROM usuarios"),
+  todos: db.prepare("SELECT id, usuario, admin, creado FROM usuarios ORDER BY usuario"),
+  porNombre: db.prepare("SELECT * FROM usuarios WHERE usuario = ?"),
+  porId: db.prepare("SELECT * FROM usuarios WHERE id = ?"),
+  crear: db.prepare("INSERT INTO usuarios (usuario, clave, admin, creado) VALUES (?, ?, ?, ?)"),
+  crearPrimero: db.prepare(`INSERT INTO usuarios (usuario, clave, admin, creado)
+    SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM usuarios)`),
+  clave: db.prepare("UPDATE usuarios SET clave = ? WHERE id = ?"),
+  borrar: db.prepare("DELETE FROM usuarios WHERE id = ?"),
+};
+const sinUsuarios = () => u.hay.get().n === 0;
+if (sinUsuarios() && CODIGO_INICIAL.length < 24)
+  cortar("no hay usuarios y CODIGO_INICIAL tiene que tener al menos 24 caracteres.");
+
+// Firma de las sesiones: se crea sola la primera vez y queda en el volumen, fuera de la base y de sus copias.
+const ARCHIVO_SECRETO = path.join(DATOS, "secreto");
+if (!fs.existsSync(ARCHIVO_SECRETO))
+  fs.writeFileSync(ARCHIVO_SECRETO, randomBytes(32).toString("hex"), { mode: 0o600 });
+const SECRETO = fs.readFileSync(ARCHIVO_SECRETO, "utf8");
+
 let rev = randomBytes(6).toString("hex");
 const cambio = () => (rev = randomBytes(6).toString("hex"));
 
@@ -98,24 +122,56 @@ function guardar(id, t) {
   return 204;
 }
 
-// ---------- sesión ----------
+// ---------- usuarios y sesión ----------
+const derivar = promisify(scrypt);
 const resumen = (t) => createHash("sha256").update(t).digest();
 const iguales = (a, b) => timingSafeEqual(resumen(a), resumen(b));
-// La clave entra en la firma: al cambiarla se cierran todas las sesiones.
-const firmar = (vence) =>
-  createHmac("sha256", SESION_SECRETO)
-    .update(`${vence}.`)
-    .update(resumen(TALLER_CLAVE))
-    .digest("hex");
 
-function conSesion(req) {
-  const [, vence, firma] =
-    /(?:^|;\s*)taller=(\d+)\.([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || "") || [];
-  return Boolean(vence) && Number(vence) > Date.now() && iguales(firma, firmar(vence));
+async function cifrar(clave) {
+  const sal = randomBytes(16).toString("hex");
+  return `${sal}:${(await derivar(clave, sal, 64)).toString("hex")}`;
+}
+async function claveCorrecta(clave, guardada) {
+  const [sal, hash] = guardada.split(":");
+  return timingSafeEqual(await derivar(clave, sal, 64), Buffer.from(hash, "hex"));
+}
+// Si el usuario no existe se compara igual contra esta, para no delatarlo por el tiempo de respuesta.
+const CLAVE_FALSA = await cifrar(randomBytes(16).toString("hex"));
+
+function datosUsuario(d) {
+  const usuario = String(d?.usuario ?? "").trim();
+  if (!/^[\p{L}\p{N}._@-]{3,60}$/u.test(usuario))
+    throw new ErrorHttp(400, "El usuario tiene que tener 3 letras o más, sin espacios.");
+  return { usuario, clave: claveNueva(d.clave) };
+}
+function claveNueva(clave) {
+  if (typeof clave !== "string" || clave.length < 10 || clave.length > 200)
+    throw new ErrorHttp(400, "La clave tiene que tener al menos 10 caracteres.");
+  return clave;
+}
+
+// La clave cifrada entra en la firma: al cambiarla o borrar el usuario se cierran sus sesiones.
+const firmar = (quien, vence) =>
+  createHmac("sha256", SECRETO).update(`${quien.id}.${vence}.${quien.clave}`).digest("hex");
+
+function sesion(req) {
+  const [, id, vence, firma] =
+    /(?:^|;\s*)taller=(\d{1,9})\.(\d{1,15})\.([0-9a-f]{64})(?:;|$)/.exec(
+      req.headers.cookie || "",
+    ) || [];
+  if (!id || Number(vence) < Date.now()) return null;
+  const quien = u.porId.get(Number(id));
+  return quien && iguales(firma, firmar(quien, vence)) ? quien : null;
+}
+function abrirSesion(req, quien) {
+  const vence = Date.now() + DURA_SESION;
+  return {
+    "set-cookie": cookie(req, `${quien.id}.${vence}.${firmar(quien, vence)}`, DURA_SESION / 1000),
+  };
 }
 function cookie(req, valor, segundos) {
   const segura = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
-  return `taller=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${segundos}${segura}`;
+  return `taller=${valor}; Path=${BASE}; HttpOnly; SameSite=Lax; Max-Age=${segundos}${segura}`;
 }
 
 // Freno a quien prueba claves: 8 errores por equipo y 60 en total cada 15 minutos.
@@ -123,7 +179,9 @@ const VENTANA = 15 * 60_000;
 let fallos = [];
 const ipDe = (req) =>
   String(
-    req.headers["x-real-ip"] ||
+    // Por la landing, x-real-ip es la de Vercel; la del visitante viene acá.
+    req.headers["x-vercel-forwarded-for"] ||
+      req.headers["x-real-ip"] ||
       req.headers["x-forwarded-for"]?.split(",").pop() ||
       req.socket.remoteAddress,
   ).trim();
@@ -138,6 +196,7 @@ const JS = "text/javascript; charset=utf-8";
 const PUBLICO = path.join(AQUI, "publico");
 const MODULOS = path.join(AQUI, "node_modules");
 const ARCHIVOS = {
+  "/usuarios": [path.join(PUBLICO, "usuarios.html"), HTML],
   "/": [path.join(PUBLICO, "index.html"), HTML],
   "/puente.js": [path.join(PUBLICO, "puente.js"), JS],
   "/vendor/jspdf.js": [path.join(MODULOS, "jspdf/dist/jspdf.umd.min.js"), JS],
@@ -180,7 +239,7 @@ async function leerJson(req, maximo) {
 
 async function atender(req, res) {
   const url = new URL(req.url, "http://x");
-  const ruta = url.pathname;
+  const ruta = url.pathname.slice(BASE.length) || "/";
   const responder = (codigo, cuerpo, extra = {}) => {
     const json = cuerpo !== undefined && typeof cuerpo !== "string" && !Buffer.isBuffer(cuerpo);
     res.writeHead(codigo, {
@@ -193,40 +252,105 @@ async function atender(req, res) {
   };
   const lee = req.method === "GET" || req.method === "HEAD";
 
-  if (ruta === "/salud" && lee) return responder(200, "ok", { "content-type": "text/plain" });
-  if (ruta === "/entrar" && lee) {
-    if (conSesion(req)) return responder(302, "", { location: "/" });
-    return responder(200, fs.readFileSync(path.join(PUBLICO, "entrar.html")), {
-      "content-type": HTML,
-    });
-  }
+  const ir = (destino) => responder(302, "", { location: BASE + destino });
+
+  if (url.pathname === "/salud" && lee)
+    return responder(200, "ok", { "content-type": "text/plain" });
+  if (url.pathname === "/" && lee) return ir("");
+  if (url.pathname !== BASE && !url.pathname.startsWith(`${BASE}/`))
+    throw new ErrorHttp(404, "No existe.");
+
+  const quien = sesion(req);
+  const pagina = (nombre) =>
+    responder(200, fs.readFileSync(path.join(PUBLICO, nombre)), { "content-type": HTML });
+  if (ruta === "/entrar" && lee) return quien ? ir("") : pagina("entrar.html");
+  if (ruta === "/primera-vez" && lee) return sinUsuarios() ? pagina("entrar.html") : ir("/entrar");
+
   // Un formulario de otra página no puede mandar este encabezado.
   if (!lee && req.headers["x-taller"] !== "1") throw new ErrorHttp(403, "Pedido no permitido.");
 
-  if (ruta === "/api/entrar" && req.method === "POST") {
+  if ((ruta === "/api/entrar" || ruta === "/api/primera-vez") && req.method === "POST") {
     const ip = ipDe(req);
     if (frenado(ip))
       throw new ErrorHttp(429, "Demasiados intentos. Esperá 15 minutos y probá de nuevo.");
-    const { clave } = (await leerJson(req, 2000)) ?? {};
-    if (typeof clave !== "string" || !iguales(clave, TALLER_CLAVE)) {
+    const d = await leerJson(req, 2000);
+    const fallar = (mensaje) => {
       fallos.push({ ip, t: Date.now() });
-      throw new ErrorHttp(401, "La clave no es correcta.");
+      throw new ErrorHttp(401, mensaje);
+    };
+    let entra;
+    if (ruta === "/api/primera-vez") {
+      if (!sinUsuarios()) throw new ErrorHttp(410, "Ya hay un usuario creado. Entrá con tu clave.");
+      if (typeof d?.codigo !== "string" || !iguales(d.codigo, CODIGO_INICIAL))
+        fallar("El link de activación no es correcto. Copialo completo.");
+      const { usuario, clave } = datosUsuario(d);
+      if (!u.crearPrimero.run(usuario, await cifrar(clave), Date.now()).changes)
+        throw new ErrorHttp(410, "Ya hay un usuario creado. Entrá con tu clave.");
+      entra = u.porNombre.get(usuario);
+    } else {
+      const existe = u.porNombre.get(String(d?.usuario ?? "").trim());
+      const bien = await claveCorrecta(
+        String(d?.clave ?? "").slice(0, 200),
+        existe?.clave ?? CLAVE_FALSA,
+      );
+      if (!existe || !bien) fallar("El usuario o la clave no son correctos.");
+      entra = existe;
     }
     fallos = fallos.filter((f) => f.ip !== ip);
-    const vence = Date.now() + DURA_SESION;
-    return responder(204, undefined, {
-      "set-cookie": cookie(req, `${vence}.${firmar(vence)}`, DURA_SESION / 1000),
-    });
+    return responder(204, undefined, abrirSesion(req, entra));
   }
 
-  if (!conSesion(req)) {
-    if (ruta.startsWith("/api/") || !lee)
-      throw new ErrorHttp(401, "Entrá con la clave del taller.");
-    return responder(302, "", { location: "/entrar" });
+  if (!quien) {
+    if (ruta.startsWith("/api/") || !lee) throw new ErrorHttp(401, "Entrá con tu usuario y clave.");
+    return ir(sinUsuarios() ? "/primera-vez" : "/entrar");
   }
 
   if (ruta === "/api/salir" && req.method === "POST")
     return responder(204, undefined, { "set-cookie": cookie(req, "", 0) });
+
+  if (ruta === "/api/yo" && lee)
+    return responder(200, { usuario: quien.usuario, admin: Boolean(quien.admin) });
+  if (ruta === "/api/yo/clave" && req.method === "PUT") {
+    if (frenado(`u${quien.id}`))
+      throw new ErrorHttp(429, "Demasiados intentos. Esperá 15 minutos.");
+    const d = await leerJson(req, 2000);
+    if (!(await claveCorrecta(String(d?.actual ?? "").slice(0, 200), quien.clave))) {
+      fallos.push({ ip: `u${quien.id}`, t: Date.now() });
+      throw new ErrorHttp(400, "La clave actual no es correcta.");
+    }
+    u.clave.run(await cifrar(claveNueva(d.clave)), quien.id);
+    return responder(204, undefined, abrirSesion(req, u.porId.get(quien.id)));
+  }
+
+  if (ruta.startsWith("/api/usuarios")) {
+    if (!quien.admin) throw new ErrorHttp(403, "Solo el administrador maneja los usuarios.");
+    if (ruta === "/api/usuarios" && lee)
+      return responder(
+        200,
+        u.todos.all().map((x) => ({ ...x, admin: Boolean(x.admin), yo: x.id === quien.id })),
+      );
+    if (ruta === "/api/usuarios" && req.method === "POST") {
+      const { usuario, clave } = datosUsuario(await leerJson(req, 2000));
+      const hash = await cifrar(clave);
+      if (u.porNombre.get(usuario))
+        throw new ErrorHttp(409, "Ya existe un usuario con ese nombre.");
+      u.crear.run(usuario, hash, 0, Date.now());
+      return responder(204);
+    }
+    const [, uid, sub] = /^\/api\/usuarios\/(\d{1,9})(\/clave)?$/.exec(ruta) || [];
+    const otro = uid && u.porId.get(Number(uid));
+    if (otro && otro.id === quien.id) throw new ErrorHttp(400, "Tu clave se cambia en «Mi clave».");
+    if (otro && sub && req.method === "PUT") {
+      const { clave } = (await leerJson(req, 2000)) ?? {};
+      u.clave.run(await cifrar(claveNueva(clave)), otro.id);
+      return responder(204);
+    }
+    if (otro && !sub && req.method === "DELETE") {
+      u.borrar.run(otro.id);
+      return responder(204);
+    }
+    throw new ErrorHttp(404, "No existe ese usuario.");
+  }
 
   if (ruta === "/api/trabajos" && lee) {
     if (url.searchParams.get("rev") === rev) return responder(304);

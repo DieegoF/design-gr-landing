@@ -13,7 +13,7 @@ window.puente = (() => {
       headers: { "x-taller": "1", "content-type": "application/json" },
     });
     if (r.status === 401) {
-      location.href = "/entrar";
+      location.href = "/admin/entrar";
       throw new Error("La sesión venció.");
     }
     return r;
@@ -22,7 +22,7 @@ window.puente = (() => {
   async function traer() {
     if (!avisar) return;
     try {
-      const r = await pedir(`/api/trabajos?rev=${encodeURIComponent(rev)}`);
+      const r = await pedir(`/admin/api/trabajos?rev=${encodeURIComponent(rev)}`);
       if (r.status !== 304) {
         if (!r.ok) throw new Error(`Error ${r.status}`);
         const d = await r.json();
@@ -51,7 +51,10 @@ window.puente = (() => {
     doc: (id) => ({
       async set(t) {
         try {
-          const r = await pedir(`/api/trabajos/${id}`, { method: "PUT", body: JSON.stringify(t) });
+          const r = await pedir(`/admin/api/trabajos/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(t),
+          });
           // 409 y 410: en otro equipo hay una versión más nueva o lo borraron. Se trae lo del servidor.
           if (!r.ok && r.status !== 409 && r.status !== 410) throw new Error(`Error ${r.status}`);
           if (r.status === 409 || r.status === 410) rev = "";
@@ -62,7 +65,7 @@ window.puente = (() => {
         setTimeout(traer, 0);
       },
       async delete() {
-        const r = await pedir(`/api/trabajos/${id}`, { method: "DELETE" });
+        const r = await pedir(`/admin/api/trabajos/${id}`, { method: "DELETE" });
         if (!r.ok) throw new Error(`Error ${r.status}`);
       },
     }),
@@ -78,14 +81,14 @@ window.puente = (() => {
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     },
     async cargarCopia(texto) {
-      const r = await pedir("/api/copia", { method: "POST", body: texto });
+      const r = await pedir("/admin/api/copia", { method: "POST", body: texto });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "No se pudo cargar la copia.");
       await traer();
       return `Copia cargada: ${d.nuevos} trabajos agregados o actualizados.`;
     },
     async salir() {
-      const r = await pedir("/api/salir", { method: "POST" });
+      const r = await pedir("/admin/api/salir", { method: "POST" });
       if (!r.ok) throw new Error(`Error ${r.status}`);
     },
   };

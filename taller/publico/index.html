@@ -51,7 +51,7 @@ summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}.sv{overfl
 .job .tx{display:block;padding:12px 14px 4px}.job b{display:block;font-size:19px;line-height:1.2}.job .soft{display:block;font-weight:400}.est{display:inline-block;font-size:14px;font-weight:600;border-radius:6px;padding:2px 8px;margin-top:8px;background:var(--wood)}.est.e1{background:var(--gold)}.est.e2{background:var(--ink);color:var(--bg)}
 .job .row{padding:8px 14px 14px}.job .row button{font-size:15px;padding:6px 12px}.job .mal{color:var(--red);border-color:var(--red)}
 .boton{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:17px;font-weight:500;cursor:pointer}.boton input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0}.boton:focus-within{outline:3px solid var(--pen);outline-offset:2px}#fil{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:10px;margin:14px 0 18px;max-width:640px}#fil input{width:100%}</style>
-<section id="trabajos" hidden><div class="head"><h2>Trabajos</h2><p class="soft" id="nube" role="status">Conectando…</p></div><div class="row"><button class="main" id="nuevo">+ Trabajo nuevo</button><button id="copia">Descargar copia</button><label class="boton">Cargar copia<input type="file" id="subir" accept="application/json,.json"></label><button id="salir">Salir</button></div>
+<section id="trabajos" hidden><div class="head"><h2>Trabajos</h2><p class="soft" id="nube" role="status">Conectando…</p></div><div class="row"><button class="main" id="nuevo">+ Trabajo nuevo</button><button id="copia">Descargar copia</button><label class="boton">Cargar copia<input type="file" id="subir" accept="application/json,.json"></label><button id="usuarios">Usuarios</button><button id="salir">Salir</button></div>
 <div id="fil"><input id="bus" type="search" placeholder="Buscar por nombre o cliente" aria-label="Buscar trabajo"><select id="fes" aria-label="Filtrar por estado"><option value="">Todos</option><option>Boceto</option><option>Para cortar</option><option>Terminado</option></select></div><div id="lt"></div></section>
 <section id="planta"><div class="head"><h2>La planta</h2><p class="soft">Arrastrá para mover, estirá del círculo para agrandar. Los módulos de una misma fila mantienen el frente parejo. De frente, arrastrá el elegido para cambiar el orden.</p></div>
 <div class="agr" id="add" aria-label="Agregar módulo"></div><div class="two"><div class="sv"><svg id="pl" role="img" aria-label="Planta con los módulos"></svg></div><div class="panel">
@@ -74,8 +74,8 @@ td.g{padding-top:20px;font-weight:700;border-bottom:2px solid var(--gold)}td sma
 <section id="croquis" hidden><div class="head"><h2>Croquis a mano</h2><p class="soft">Para lo que no entra en un módulo: un encuentro, una esquina, un detalle.</p></div>
 <div class="row" style="margin-bottom:10px"><button id="bt">Borrar último trazo</button><button id="bl">Limpiar hoja</button></div><svg id="cq" viewBox="0 0 1000 700" style="touch-action:none;cursor:crosshair" role="img" aria-label="Hoja para dibujar"></svg></section>
 </main><p id="toast" role="status"></p>
-<script defer src="/vendor/jspdf.js"></script><script defer src="/vendor/autotable.js"></script>
-<script src="/puente.js"></script>
+<script defer src="/admin/vendor/jspdf.js"></script><script defer src="/admin/vendor/autotable.js"></script>
+<script src="/admin/puente.js"></script>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const T={cajonera:'Cajonera',cuna:'Cajonera con travesaños',puertas:'Bajo con puertas',bacha:'Bajo bacha',esquina:'Esquinero',anafe:'Anafe',estante:'Estante',tapa:'Tapa',columna:'Columna'};
@@ -98,7 +98,7 @@ const local=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}};
 const save=()=>{D.j[D.c]=S;if(!mudo){const f=firma(S);if(f!==sig){sig=f;S.mod=Date.now();espera(S.id)}}local();$('undo').disabled=!H.length};
 // Nube: un documento por trabajo
 let col=null,srv=false,sube={},reloj={},pend=null;
-const trab=id=>D.j.find(j=>j.id===id),nube=t=>$('nube').textContent=t,OKN='Guardado en la nube: los ves desde cualquier equipo con la clave del taller.';
+const trab=id=>D.j.find(j=>j.id===id),nube=t=>$('nube').textContent=t,OKN='Guardado en la nube: los ves desde cualquier equipo con tu usuario.';
 const espera=id=>{clearTimeout(reloj[id]);reloj[id]=setTimeout(()=>subir(id),900)};
 async function subir(id){const j=trab(id);if(!col||!srv||!j||j.mod===j.sy)return;if(sube[id])return espera(id);sube[id]=1;const m=j.mod;
  try{await col.doc(id).set({nom:j.nom,mod:m,v:JSON.stringify({...j,sy:0})});const q=trab(id);if(q){q.sy=m;local();if(q.mod!==m)espera(id)}nube(OKN)}catch(e){console.warn(e);nube('No se pudo guardar en la nube. Los cambios quedan en este navegador.')}
@@ -388,9 +388,10 @@ let an=0;const ro=new ResizeObserver(()=>{if(innerWidth!==an){an=innerWidth;dibu
 const start=()=>{mudo=true;ir('trabajos');sig=firma(S);mudo=false;conecta()};
 async function conecta(){const L0='Guardado solo en este navegador.';const lim=setTimeout(()=>{if(!srv)nube(L0+' La nube no responde.')},10000);
  col=puente.trabajos;col.onSnapshot(sn=>{try{llega(sn)}catch(e){console.error(e)}if(srv)clearTimeout(lim)},e=>{clearTimeout(lim);console.warn(e);nube(L0+' No se pudo leer la nube.')})}
-$('copia').onclick=()=>{location.href='/api/copia'};
+$('copia').onclick=()=>{location.href='/admin/api/copia'};
 $('subir').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{dice(await puente.cargarCopia(await f.text()))}catch(x){dice(x.message)}};
+$('usuarios').onclick=()=>{save();location.href='/admin/usuarios'};
 let sal=false;$('salir').onclick=async()=>{save();if(D.j.some(j=>j.mod&&j.mod!==j.sy)&&!sal){sal=true;setTimeout(()=>sal=false,6000);return dice('Hay cambios que todavía no se guardaron en la nube. Tocá Salir otra vez para salir igual.')}
- try{await puente.salir()}catch(x){return dice('No se pudo cerrar la sesión. Revisá la conexión.')}try{localStorage.removeItem(KEY)}catch(x){}location.href='/entrar'};
+ try{await puente.salir()}catch(x){return dice('No se pudo cerrar la sesión. Revisá la conexión.')}try{localStorage.removeItem(KEY)}catch(x){}location.href='/admin/entrar'};
 start();
 }</script></body></html>
