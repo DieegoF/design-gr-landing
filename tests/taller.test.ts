@@ -154,21 +154,34 @@ describe("usuarios", () => {
     );
     expect((await mandar(`/api/usuarios/${id}`, "DELETE", {}, suya)).status).toBe(403);
   });
-  it("cambiar la clave cierra las otras sesiones de ese usuario", async () => {
-    const malo = { actual: "no-es-esta-clave", clave: "clave-mas-nueva" };
-    expect((await mandar("/api/yo/clave", "PUT", malo, suya)).status).toBe(400);
-    const r = await mandar("/api/yo/clave", "PUT", { ...malo, actual: NUEVO.clave }, suya);
+  it("cada uno cambia su usuario y su clave, confirmando con la actual", async () => {
+    const yo = (datos: object) => mandar("/api/yo", "PUT", { usuario: "taller", ...datos }, suya);
+    const con = () => ({ headers: { cookie: suya } });
+    expect((await yo({ actual: "no-es-esta-clave", usuario: "german" })).status).toBe(400);
+    expect((await yo({ actual: NUEVO.clave, usuario: "Diego" })).status).toBe(409);
+    expect((await yo({ actual: NUEVO.clave, clave: "corta" })).status).toBe(400);
+    // solo el usuario: la clave sigue igual
+    expect((await yo({ actual: NUEVO.clave, usuario: "german", clave: "" })).status).toBe(204);
+    expect(await (await pedir("/api/yo", con())).json()).toEqual({
+      usuario: "german",
+      admin: false,
+    });
+    expect((await entrar("taller", NUEVO.clave, "2.2.2.2")).status).toBe(401);
+    expect((await entrar("german", NUEVO.clave, "2.2.2.2")).status).toBe(204);
+    // la clave: cierra las otras sesiones y deja abierta la propia
+    const r = await yo({ actual: NUEVO.clave, usuario: "german", clave: "clave-mas-nueva" });
     expect(r.status).toBe(204);
-    expect((await pedir("/api/yo", { headers: { cookie: suya } })).status).toBe(401);
+    expect((await pedir("/api/yo", con())).status).toBe(401);
     suya = galleta(r);
-    expect((await pedir("/api/yo", { headers: { cookie: suya } })).status).toBe(200);
-    expect(
-      (await mandar(`/api/usuarios/${id}/clave`, "PUT", { clave: "la-puso-el-admin" })).status,
-    ).toBe(204);
+    expect((await pedir("/api/yo", con())).status).toBe(200);
+  });
+  it("si se olvida la clave, el administrador le pone otra", async () => {
+    const r = await mandar(`/api/usuarios/${id}/clave`, "PUT", { clave: "la-puso-el-admin" });
+    expect(r.status).toBe(204);
     expect((await pedir("/api/yo", { headers: { cookie: suya } })).status).toBe(401);
   });
   it("borrar un usuario lo deja afuera, y nadie se borra a sí mismo", async () => {
-    suya = galleta(await entrar(NUEVO.usuario, "la-puso-el-admin"));
+    suya = galleta(await entrar("german", "la-puso-el-admin"));
     expect((await mandar(`/api/usuarios/${id}`, "DELETE", {})).status).toBe(204);
     expect((await pedir("/api/trabajos", { headers: { cookie: suya } })).status).toBe(401);
     expect((await mandar("/api/usuarios/1", "DELETE", {})).status).toBe(400);

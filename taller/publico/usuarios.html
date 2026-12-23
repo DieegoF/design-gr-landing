@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Usuarios · Cuaderno del taller</title>
+<meta name="robots" content="noindex,nofollow"><title>Mi cuenta · Cuaderno del taller</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
@@ -10,14 +10,16 @@ section{background:#fff;border:1px solid #D9D0C1;border-radius:12px;padding:20px
 label{display:grid;gap:5px;font-weight:500}input,button{font:inherit;min-height:46px;border-radius:8px;border:1px solid #D9D0C1;padding:8px 12px;background:#fff;color:inherit}input{width:100%}
 button{font-weight:500;cursor:pointer}.oro{background:#D2AE62;border-color:#D2AE62;font-weight:600}.mal{color:#B3261E;border-color:#B3261E}
 ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #D9D0C1}li:first-child{border-top:0}li b{flex:1 1 150px;overflow-wrap:anywhere}li small{display:block;color:#665C50;font-weight:400;font-size:15px}
-a{color:#6E5216;font-weight:600;justify-self:start}:focus-visible{outline:3px solid #94702A;outline-offset:2px}#aviso{position:sticky;top:8px;background:#1E1A16;color:#F7F4EE;border-radius:10px;padding:10px 16px;font-weight:600}#aviso:empty{display:none}
+.tit{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}a{color:#6E5216;font-weight:600;justify-self:start}:focus-visible{outline:3px solid #94702A;outline-offset:2px}#aviso{position:sticky;top:8px;background:#1E1A16;color:#F7F4EE;border-radius:10px;padding:10px 16px;font-weight:600}#aviso:empty{display:none}
 </style></head><body><main>
-<a href="/admin">‹ Volver a los trabajos</a><h1>Usuarios</h1><p id="aviso" role="status"></p>
+<a href="/admin">‹ Volver a los trabajos</a><div class="tit"><h1>Mi cuenta</h1><button id="salir">Cerrar sesión</button></div><p id="aviso" role="status"></p>
+<section><h2>Mi usuario y clave</h2><form id="mia"><label>Usuario<input id="miusuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label>Clave nueva (dejala vacía si no la cambiás)<input id="nueva" type="password" autocomplete="new-password" minlength="10" placeholder="10 caracteres o más"></label>
+<label>Repetí la clave nueva<input id="nueva2" type="password" autocomplete="new-password"></label>
+<label>Clave actual, para confirmar<input id="actual" type="password" autocomplete="current-password" required></label><button class="oro">Guardar cambios</button></form></section>
 <section id="admin" hidden><h2>Quién puede entrar</h2><p>Todos los usuarios ven y editan los mismos trabajos.</p><ul id="lista"></ul>
 <form id="nuevo"><h2>Crear usuario</h2><label>Usuario<input id="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
 <label>Clave (10 caracteres o más)<input id="clave" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="10" required></label><button class="oro">Crear usuario</button></form></section>
-<section><h2>Mi clave</h2><p id="yo"></p><form id="mia"><label>Clave actual<input id="actual" type="password" autocomplete="current-password" required></label>
-<label>Clave nueva (10 caracteres o más)<input id="nueva" type="password" autocomplete="new-password" minlength="10" required></label><button>Cambiar mi clave</button></form></section>
 </main><script>
 const $ = (id) => document.getElementById(id);
 const avisar = (t) => ($("aviso").textContent = t);
@@ -98,14 +100,30 @@ $("nuevo").onsubmit = intentar(async () => {
   await listar();
 });
 $("mia").onsubmit = intentar(async () => {
-  await pedir("/yo/clave", "PUT", { actual: $("actual").value, clave: $("nueva").value });
+  if ($("nueva").value !== $("nueva2").value) throw new Error("Las dos claves nuevas no son iguales.");
+  const usuario = $("miusuario").value.trim();
+  await pedir("/yo", "PUT", { usuario, clave: $("nueva").value, actual: $("actual").value });
+  avisar($("nueva").value ? `Listo. Desde ahora entrás como ${usuario} con la clave nueva.` : `Listo. Desde ahora entrás como ${usuario}.`);
   $("mia").reset();
-  avisar("Tu clave se cambió.");
+  await cargar();
 });
-intentar(async () => {
+// Antes de cerrar sesión se borra la copia de los trabajos que guarda el navegador.
+let confirma = false;
+$("salir").onclick = intentar(async () => {
+  const guardado = JSON.parse(localStorage.getItem("taller-web-1") || "{}");
+  if (!confirma && guardado.j?.some((j) => j.mod && j.mod !== j.sy)) {
+    confirma = true;
+    throw new Error("Hay cambios sin guardar en la nube. Volvé a los trabajos, o tocá otra vez para salir igual.");
+  }
+  await pedir("/salir", "POST");
+  localStorage.removeItem("taller-web-1");
+  location.href = "/admin/entrar";
+});
+async function cargar() {
   const yo = await pedir("/yo");
-  $("yo").textContent = "Entraste como " + yo.usuario + ".";
+  $("miusuario").value = yo.usuario;
   $("admin").hidden = !yo.admin;
   if (yo.admin) await listar();
-})();
+}
+intentar(cargar)();
 </script></body></html>
